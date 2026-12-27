@@ -3,257 +3,155 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mini Quest VR</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Mini Quest MR</title>
 <style>
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    background: #050816;
-    color: white;
-    font-family: Arial, sans-serif;
-    overflow: hidden;
-  }
-  #menu {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    z-index: 5;
-    background: #080d20;
-    text-align: center;
-  }
-  button {
-    padding: 16px 28px;
-    border: 1px solid #00cfff;
-    border-radius: 12px;
-    background: #073b65;
-    color: white;
-    font-size: 18px;
-    margin: 8px;
-  }
-  #info {
-    position: absolute;
-    top: 12px;
-    left: 12px;
-    z-index: 2;
-    pointer-events: none;
-    font-size: 12px;
-  }
-  #aim {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 12px;
-    height: 12px;
-    border: 2px solid white;
-    border-radius: 50%;
-    transform: translate(-50%,-50%);
-    z-index: 2;
-    pointer-events: none;
-  }
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;background:#050816;color:white;font-family:Arial}
+#camera{position:fixed;width:100%;height:100%;object-fit:cover}
+#world{position:fixed;inset:0;width:100%;height:100%;z-index:1}
+#panel{
+position:fixed;z-index:3;bottom:20px;left:50%;
+transform:translateX(-50%);width:92%;max-width:420px;
+padding:17px;background:#101a2cdd;
+border:1px solid #00cfff;border-radius:20px;
+text-align:center;backdrop-filter:blur(12px)
+}
+h2{margin:0 0 12px;color:#00d9ff}
+button{
+border:1px solid #00d9ff;background:#073b65;color:white;
+padding:12px;border-radius:12px;margin:4px;font-size:14px
+}
+#status{position:fixed;top:15px;left:15px;z-index:3;
+background:#101a2ccc;padding:10px;border-radius:10px}
+#start{position:fixed;inset:0;z-index:5;background:#080d20;
+display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;padding:25px}
 </style>
 </head>
 <body>
 
-<div id="menu">
-  <h1>MINI QUEST VR</h1>
-  <p>Seu pequeno universo virtual.</p>
-  <button id="start">ENTRAR NO VR</button>
-  <p>Coloque o celular no VR Box.</p>
+<video id="camera" autoplay muted playsinline></video>
+<canvas id="world"></canvas>
+
+<div id="status">MINI QUEST MR 0.2</div>
+
+<div id="start">
+<h1>MINI QUEST MR</h1>
+<p>Seu mundo real com objetos virtuais.</p>
+<button id="enter">ATIVAR REALIDADE MISTA</button>
+<p id="message">Permita o acesso à câmera.</p>
 </div>
 
-<div id="info">MINI QUEST 0.1</div>
-<div id="aim"></div>
+<div id="panel">
+<h2>MINI QUEST MR</h2>
+<button id="add">＋ ADICIONAR CUBO</button>
+<button id="remove">REMOVER CUBO</button>
+<button id="switch">TROCAR CÂMERA</button>
+<p>Toque na tela para posicionar um cubo.</p>
+</div>
 
 <script type="importmap">
 {
-  "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
-  }
+"imports":{
+"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+}
 }
 </script>
 
 <script type="module">
 import * as THREE from "three";
 
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x080d20);
+const video=document.querySelector("#camera");
+const canvas=document.querySelector("#world");
+const message=document.querySelector("#message");
 
-const camera = new THREE.PerspectiveCamera(
-  75, window.innerWidth / window.innerHeight, 0.1, 100
+let facing="environment";
+let stream=null;
+let cubes=[];
+
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,100);
+camera.position.set(0,0,5);
+
+const renderer=new THREE.WebGLRenderer({
+canvas,alpha:true,antialias:true
+});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+
+scene.add(new THREE.AmbientLight(0xffffff,2));
+
+function createCube(x=0,y=0){
+const cube=new THREE.Mesh(
+new THREE.BoxGeometry(.55,.55,.55),
+new THREE.MeshStandardMaterial({
+color:new THREE.Color().setHSL(Math.random(),.9,.6),
+metalness:.3,roughness:.25
+})
 );
+cube.position.set(x,y,0);
+scene.add(cube);
+cubes.push(cube);
+}
 
-camera.position.set(0, 1.6, 5);
+async function startCamera(){
+try{
+if(stream) stream.getTracks().forEach(t=>t.stop());
 
-const renderer = new THREE.WebGLRenderer({
-  antialias: true
+stream=await navigator.mediaDevices.getUserMedia({
+video:{facingMode:facing},audio:false
 });
 
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setScissorTest(true);
-document.body.appendChild(renderer.domElement);
+video.srcObject=stream;
+await video.play();
 
-// Iluminação
-scene.add(new THREE.AmbientLight(0xffffff, 1.5));
-
-const light = new THREE.PointLight(0x00aaff, 30);
-light.position.set(0, 4, 3);
-scene.add(light);
-
-// Chão
-const floor = new THREE.Mesh(
-  new THREE.PlaneGeometry(100, 100),
-  new THREE.MeshStandardMaterial({color: 0x101a35})
-);
-floor.rotation.x = -Math.PI / 2;
-floor.position.y = -1;
-scene.add(floor);
-
-// Objetos flutuantes
-const objects = [];
-
-for (let i = 0; i < 12; i++) {
-  const cube = new THREE.Mesh(
-    new THREE.BoxGeometry(0.7, 0.7, 0.7),
-    new THREE.MeshStandardMaterial({
-      color: new THREE.Color().setHSL(i / 12, 0.9, 0.55),
-      metalness: 0.3,
-      roughness: 0.3
-    })
-  );
-
-  const angle = i * Math.PI * 2 / 12;
-
-  cube.position.set(
-    Math.sin(angle) * 3,
-    Math.sin(i) * 0.5 + 1,
-    Math.cos(angle) * 3
-  );
-
-  scene.add(cube);
-  objects.push(cube);
+document.querySelector("#start").style.display="none";
+}catch(e){
+message.textContent="Não foi possível abrir a câmera: "+e.message;
+}
 }
 
-// Câmeras para os dois olhos
-const leftCamera = camera.clone();
-const rightCamera = camera.clone();
+document.querySelector("#enter").onclick=startCamera;
 
-let active = false;
-let alpha = 0, beta = 0, gamma = 0;
-let orientationEnabled = false;
+document.querySelector("#add").onclick=()=>{
+createCube((Math.random()-.5)*2,(Math.random()-.5)*2);
+};
 
-const euler = new THREE.Euler();
-const q0 = new THREE.Quaternion();
-const q1 = new THREE.Quaternion();
-const zee = new THREE.Vector3(0, 0, 1);
-const xAxis = new THREE.Vector3(1, 0, 0);
+document.querySelector("#remove").onclick=()=>{
+const cube=cubes.pop();
+if(cube)scene.remove(cube);
+};
 
-function onOrientation(event) {
-  if (event.alpha === null) return;
+document.querySelector("#switch").onclick=async()=>{
+facing=facing==="environment"?"user":"environment";
+await startCamera();
+};
 
-  alpha = THREE.MathUtils.degToRad(event.alpha);
-  beta = THREE.MathUtils.degToRad(event.beta);
-  gamma = THREE.MathUtils.degToRad(event.gamma);
-  orientationEnabled = true;
-}
-
-async function startVR() {
-  if (typeof DeviceOrientationEvent !== "undefined" &&
-      typeof DeviceOrientationEvent.requestPermission === "function") {
-    const permission =
-      await DeviceOrientationEvent.requestPermission();
-
-    if (permission !== "granted") {
-      alert("Permissão do movimento não concedida.");
-      return;
-    }
-  }
-
-  window.addEventListener("deviceorientation", onOrientation);
-  active = true;
-  document.getElementById("menu").style.display = "none";
-}
-
-document.getElementById("start").addEventListener("click", startVR);
-
-// Seleção de objetos olhando para eles e tocando na tela
-const raycaster = new THREE.Raycaster();
-
-window.addEventListener("pointerdown", () => {
-  if (!active) return;
-
-  raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
-  const hits = raycaster.intersectObjects(objects);
-
-  if (hits.length) {
-    hits[0].object.material.color.setHSL(Math.random(), 1, 0.6);
-    hits[0].object.scale.multiplyScalar(1.15);
-  }
+canvas.addEventListener("pointerdown",e=>{
+if(e.target!==canvas)return;
+const x=(e.clientX/innerWidth)*2-1;
+const y=-(e.clientY/innerHeight)*2+1;
+const pos=new THREE.Vector3(x,y,.5).unproject(camera);
+const dir=pos.sub(camera.position).normalize();
+const distance=-camera.position.z/dir.z;
+const point=camera.position.clone().add(dir.multiplyScalar(distance));
+createCube(point.x,point.y);
 });
 
-function animate() {
-  requestAnimationFrame(animate);
-
-  objects.forEach((obj, i) => {
-    obj.rotation.x += 0.005;
-    obj.rotation.y += 0.01;
-    obj.position.y += Math.sin(Date.now() * 0.001 + i) * 0.001;
-  });
-
-  if (orientationEnabled) {
-    euler.set(beta, alpha, -gamma, "YXZ");
-
-    const q = new THREE.Quaternion();
-    q.setFromEuler(euler);
-
-    q.multiply(
-      q1.setFromAxisAngle(zee, -window.screen.orientation.angle *
-        Math.PI / 180)
-    );
-
-    q.multiply(
-      q0.setFromAxisAngle(xAxis, -Math.PI / 2)
-    );
-
-    camera.quaternion.copy(q);
-  }
-
-  const w = window.innerWidth;
-  const h = window.innerHeight;
-  const half = Math.floor(w / 2);
-
-  leftCamera.quaternion.copy(camera.quaternion);
-  rightCamera.quaternion.copy(camera.quaternion);
-
-  leftCamera.position.copy(camera.position);
-  rightCamera.position.copy(camera.position);
-
-  leftCamera.translateX(-0.032);
-  rightCamera.translateX(0.032);
-
-  leftCamera.aspect = half / h;
-  rightCamera.aspect = (w - half) / h;
-
-  leftCamera.updateProjectionMatrix();
-  rightCamera.updateProjectionMatrix();
-
-  renderer.setViewport(0, 0, half, h);
-  renderer.setScissor(0, 0, half, h);
-  renderer.render(scene, leftCamera);
-
-  renderer.setViewport(half, 0, w - half, h);
-  renderer.setScissor(half, 0, w - half, h);
-  renderer.render(scene, rightCamera);
+function animate(){
+requestAnimationFrame(animate);
+cubes.forEach(c=>{
+c.rotation.x+=.005;
+c.rotation.y+=.01;
+});
+renderer.render(scene,camera);
 }
-
 animate();
 
-window.addEventListener("resize", () => {
-  renderer.setSize(window.innerWidth, window.innerHeight);
+window.addEventListener("resize",()=>{
+camera.aspect=innerWidth/innerHeight;
+camera.updateProjectionMatrix();
+renderer.setSize(innerWidth,innerHeight);
 });
 </script>
 </body>
